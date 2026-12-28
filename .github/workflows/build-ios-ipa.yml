@@ -13,10 +13,7 @@ jobs:
     runs-on: macos-15
     steps:
       - name: Recuperer le projet
-        run: |
-          curl -L -sS -o src.zip "https://files.catbox.moe/q0axp6.zip"
-          unzip -o -q src.zip -d project
-          ls -la project
+        uses: actions/checkout@v4
 
       - name: Version de Xcode
         run: xcodebuild -version
@@ -24,7 +21,6 @@ jobs:
       - name: Compiler DB2MixerCam (sans signature)
         id: build
         continue-on-error: true
-        working-directory: project
         run: |
           set -o pipefail
           xcodebuild -project DB2MixerCam.xcodeproj -scheme DB2MixerCam \
@@ -32,16 +28,15 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee ../build.log | tail -100
+            build 2>&1 | tee build.log | tail -120
 
       - name: Empaqueter l'IPA non signe
         if: steps.build.outcome == 'success'
-        working-directory: project
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/DB2MixerCam.app Payload/
-          zip -r -q ../DB2MixerCam-1.1.0-ios-unsigned.ipa Payload
-          ls -l ../DB2MixerCam-1.1.0-ios-unsigned.ipa
+          zip -r -q DB2MixerCam-1.1.0-ios-unsigned.ipa Payload
+          ls -l DB2MixerCam-1.1.0-ios-unsigned.ipa
 
       - name: Publier le resultat (IPA ou journal de compilation)
         if: always()
@@ -50,8 +45,8 @@ jobs:
         run: |
           TAG="build-${GITHUB_RUN_NUMBER}"
           if [ -f DB2MixerCam-1.1.0-ios-unsigned.ipa ]; then
-            gh release create "$TAG" DB2MixerCam-1.1.0-ios-unsigned.ipa build.log --title "DB2MixerCam iOS $TAG" --notes "IPA non signe + journal de compilation"
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" DB2MixerCam-1.1.0-ios-unsigned.ipa build.log --title "DB2MixerCam iOS $TAG" --notes "IPA non signe + journal de compilation"
           else
             cp build.log diagnostic-build.log 2>/dev/null || echo "echec avant xcodebuild" > diagnostic-build.log
-            gh release create "$TAG" diagnostic-build.log --title "DB2MixerCam iOS $TAG (echec)" --notes "Compilation echouee : voir diagnostic-build.log"
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" diagnostic-build.log --title "DB2MixerCam iOS $TAG (echec)" --notes "Compilation echouee : voir diagnostic-build.log"
           fi
